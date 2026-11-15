@@ -488,10 +488,46 @@
     .try-it .try-text p{ max-width:none; }
   }
 
+  /* ---------- Staggered scroll reveal ---------- */
+  /* Hidden starting state applies only once JS has flagged support, so the
+     content stays visible if JS is off or reduced-motion is preferred. */
+  .reveal-ready .reveal{ opacity:0; }
+  .reveal-ready .reveal.is-visible{
+    animation:revealUp 0.7s cubic-bezier(.22,.61,.36,1) var(--reveal-delay, 0ms) both;
+  }
+  /* After the animation ends we drop to a static revealed state so the
+     element's own transforms (e.g. card hover lift) keep working. */
+  .reveal-ready .reveal.is-done{ opacity:1; }
+
+  @keyframes revealUp{
+    from{ opacity:0; transform:translateY(18px); }
+    to{ opacity:1; transform:translateY(0); }
+  }
+
+  /* Per-group stagger */
+  .reveal-ready .hero .eyebrow.reveal{ --reveal-delay:0ms; }
+  .reveal-ready .hero .wordmark.reveal{ --reveal-delay:90ms; }
+  .reveal-ready .hero .tagline.reveal{ --reveal-delay:180ms; }
+  .reveal-ready .exhibits .exhibit.reveal:nth-child(1){ --reveal-delay:0ms; }
+  .reveal-ready .exhibits .exhibit.reveal:nth-child(2){ --reveal-delay:110ms; }
+  .reveal-ready .exhibits .exhibit.reveal:nth-child(3){ --reveal-delay:220ms; }
+
   @media (prefers-reduced-motion: reduce){
     *{ transition:none !important; scroll-behavior:auto !important; }
+    .reveal{ opacity:1 !important; animation:none !important; }
   }
 </style>
+<script>
+  /* Flag reveal support before first paint so .reveal elements start hidden,
+     but only when motion is allowed — JS off or reduced-motion keeps content visible. */
+  (function(){
+    try{
+      if(!window.matchMedia || !window.matchMedia('(prefers-reduced-motion: reduce)').matches){
+        document.documentElement.classList.add('reveal-ready');
+      }
+    }catch(e){}
+  })();
+</script>
 </head>
 <body>
 
@@ -510,9 +546,9 @@
   </div>
 
   <header class="hero">
-    <div class="eyebrow" data-fr="Meenatoyz — atelier de jeux" data-en="Meenatoyz — game studio">Meenatoyz — atelier de jeux</div>
-    <h1 class="wordmark"><span class="w1">Meena</span><span class="w2">Toyz</span></h1>
-    <p class="tagline"
+    <div class="eyebrow reveal" data-fr="Meenatoyz — atelier de jeux" data-en="Meenatoyz — game studio">Meenatoyz — atelier de jeux</div>
+    <h1 class="wordmark reveal"><span class="w1">Meena</span><span class="w2">Toyz</span></h1>
+    <p class="tagline reveal"
        data-fr="On construit de petits mondes qu'on a envie d'explorer — des jeux courts, curieux, pensés pour qu'on y revienne."
        data-en="We build small worlds worth stepping into — short, curious games made to pull you back in.">
       On construit de petits mondes qu'on a envie d'explorer —
@@ -521,11 +557,11 @@
   </header>
 
   <main>
-    <div class="cabinet-label" data-fr="Le cabinet" data-en="The cabinet">Le cabinet</div>
+    <div class="cabinet-label reveal" data-fr="Le cabinet" data-en="The cabinet">Le cabinet</div>
 
     <div class="exhibits">
 
-      <article class="exhibit akashic">
+      <article class="exhibit akashic reveal">
         <div class="catalog" data-fr="Pièce N&deg;01" data-en="Item No.01">Pièce N&deg;01</div>
         <h2>AKASHIC</h2>
         <span class="tag" data-fr="Jeu d'évasion" data-en="Escape game">Jeu d'évasion</span>
@@ -543,7 +579,7 @@
         </div>
       </article>
 
-      <article class="exhibit dossier">
+      <article class="exhibit dossier reveal">
         <div class="catalog" data-fr="Pièce N&deg;02" data-en="Item No.02">Pièce N&deg;02</div>
         <h2>Le Dossier 101</h2>
         <span class="tag" data-fr="Jeu d'évasion — France" data-en="Escape game — France">Jeu d'évasion — France</span>
@@ -622,7 +658,7 @@
         </div>
       </article>
 
-      <article class="exhibit balikkampung">
+      <article class="exhibit balikkampung reveal">
         <div class="catalog" data-fr="Pièce N&deg;03" data-en="Item No.03">Pièce N&deg;03</div>
         <h2>Balik Kampung</h2>
         <span class="tag" data-fr="Jeu narratif — Malaisie" data-en="Narrative game — Malaysia">Jeu narratif — Malaisie</span>
@@ -642,7 +678,7 @@
 
     </div>
 
-    <div class="contact">
+    <div class="contact reveal">
       <h3 data-fr="Envie de collaborer ?" data-en="Want to collaborate?">Envie de collaborer ?</h3>
       <p data-fr="Studios, créateurs, écoles, partenaires — on est toujours curieux de nouvelles collaborations. Écrivez-nous."
          data-en="Studios, creators, schools, partners — always curious about new collaborations. Reach out.">
@@ -787,6 +823,38 @@
   const saved = null; // no localStorage reliance for first paint in case it's blocked
   const browserLang = navigator.language && navigator.language.startsWith('en') ? 'en' : 'fr';
   setLang(browserLang);
+
+  // ---------- Staggered scroll reveal ----------
+  (function(){
+    const revealEls = document.querySelectorAll('.reveal');
+    if (!revealEls.length) return;
+
+    // Settle an element into a static revealed state once its animation ends,
+    // so its own transforms (e.g. the card hover lift) keep working.
+    function settle(el){
+      el.classList.add('is-done');
+      el.classList.remove('is-visible');
+    }
+
+    // No observer support, or motion disabled: just show everything.
+    if (!('IntersectionObserver' in window) ||
+        !document.documentElement.classList.contains('reveal-ready')) {
+      revealEls.forEach(el => el.classList.add('is-done'));
+      return;
+    }
+
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        const el = entry.target;
+        io.unobserve(el);
+        el.classList.add('is-visible');
+        el.addEventListener('animationend', () => settle(el), { once: true });
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -8% 0px' });
+
+    revealEls.forEach(el => io.observe(el));
+  })();
 </script>
 
 </body>
